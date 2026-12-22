@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="ar">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lily Bouquet</title>
+<style>
+  html,body{margin:0;background:#000;color:#ddd;font-family:monospace;height:100%}
+  #box{width:min(100vw,calc(100vh*.6));margin:auto;position:relative}
+  #art{width:100%;display:block;image-rendering:pixelated}
+  #code{font-size:clamp(8px,1.6vh,12px);line-height:1.35;margin:0;padding:8px 12px;overflow:hidden;white-space:pre;direction:ltr}
+  #start{position:fixed;inset:0;background:#000d;border:0;color:#fff;font-size:22px;width:100%;cursor:pointer}
+</style>
+</head>
+<body>
+<div id="box"><canvas id="art" width="180" height="220"></canvas><pre id="code"></pre></div>
+<button id="start">🌸 اضغط للتشغيل</button>
+<audio id="snd" src="sound.mp3" loop preload="auto"></audio>
+<script id="main">
+const TAU = Math.PI*2, GOLDEN = Math.PI*(3-Math.sqrt(5)), W = 180, H = 220;
+const P = [];                          // x, y, z, r, g, b
+let seed = 5;
+const rand = () => (seed = (seed*16807) % 2147483647) / 2147483647;
+const clamp = v => Math.max(0, Math.min(1, v));
+const smooth = (a, b, x) => { const t = clamp((x-a)/(b-a)); return t*t*(3-2*t); };
+const mix = (a, b, f) => a.map((v, i) => v + (b[i]-v)*f);
+const add = (p, c) => P.push(p[0], p[1], p[2], c[0], c[1], c[2]);
+const norm = v => { const n = Math.hypot(...v); return v.map(x => x/n); };
+const cross = (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+
+function frame(axis) {
+  const z = norm(axis), x = norm(cross(Math.abs(z[2]) < .9 ? [0,0,1] : [1,0,0], z));
+  return [x, cross(z, x), z];
+}
+const place = (c, f, a, b, h) => [0,1,2].map(i => c[i] + a*f[0][i] + b*f[1][i] + h*f[2][i]);
+function grid(nu, nv, fn) {
+  for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) fn(i/(nu-1), j/(nv-1));
+}
+
+function lily(c, axis, size, spin) {
+  const f = frame(axis);
+  for (let k = 0; k < 6; k++) {
+    const a = spin + k*TAU/6;
+    grid(40, 24, (s, q) => {
+      const u = q*2-1, wide = (k%2 ? .30 : .22) * Math.pow(Math.sin(Math.PI*Math.pow(s,.8)), .9);
+      const r = size*(.04+s*.96), side = size*u*wide;
+      const h = size*(.55*Math.sin(s*2.2) - .42*s**3 + .13*u*u*(1-s));
+      let col = mix([168,16,78], [228,82,134], smooth(.1,.6,s));
+      col = mix(col, [255,232,236], Math.max(smooth(.5,1,Math.abs(u)), smooth(.82,1,s)));
+      if (rand() < .08 && s > .12 && s < .62 && Math.abs(u) < .65) col = [96,0,42];
+      add(place(c, f, r*Math.cos(a)-side*Math.sin(a), r*Math.sin(a)+side*Math.cos(a), h),
+          col.map(v => v*(.78+.22*s)));
+    });
+  }
+  for (let k = 0; k < 6; k++) {            // الأسدية
+    const a = spin + k*TAU/6 + .5, ex = Math.cos(a)*.34*size, ey = Math.sin(a)*.34*size;
+    for (let i = 0; i < 60; i++) {
+      const t = i/59;
+      add(place(c, f, t*ex, t*ey, t*.78*size + .25*size*Math.sin(t*Math.PI)), [216,232,160]);
+      add(place(c, f, ex+(rand()-.5)*.14*size, ey+(rand()-.5)*.06*size, .78*size+(rand()-.5)*.06*size), [178,66,14]);
+    }
+  }
+}
+
+function rose(c, axis, size, light, dark) {
+  const f = frame(axis);
+  for (let k = 0; k < 17; k++) {
+    const q = k/16, lean = .12 + Math.pow(q,1.2);
+    grid(18, 20, (i, j) => {
+      const s = .15+.85*i, u = j*2-1, a = GOLDEN*k + u*(1.25-.45*q);
+      const reach = size*(.45+.65*q)*s*(1-.18*u*u*s);
+      const r = size*.04 + reach*Math.sin(lean) + size*.12*q*s**6;
+      add(place(c, f, r*Math.cos(a), r*Math.sin(a), reach*Math.cos(lean) - size*.25*q),
+          mix(dark, light, smooth(.3,1,s)*(.6+.4*q)).map(v => v*(.8+.2*s)));
+    });
+  }
+}
+
+const roses = [[[232,130,140],[128,30,58]], [[236,208,170],[150,98,72]], [[214,110,112],[110,36,46]]];
+for (let i = 0; i < 34; i++) {
+  const y = 1-(i+.5)/34*.93, a = i*GOLDEN, m = Math.sqrt(1-y*y);
+  const d = [Math.cos(a)*m, y, Math.sin(a)*m];
+  const pos = [d[0]*1.3, .25+d[1]*1.05, d[2]*1.3];
+  if (i % 4 === 0) lily(pos.map((v,k) => v+d[k]*.14), [d[0], d[1]+.15, d[2]], .66, rand()*6);
+  else rose(pos.map((v,k) => v-d[k]*.08), [d[0], d[1]+.2, d[2]], .37, ...roses[i%3]);
+  const lf = frame(d.map(v => v + rand() - .5));
+  grid(24, 12, (s, q) => {
+    const u = q*2-1;
+    add(place(pos.map((v,k) => v-d[k]*.3), lf, u*Math.sin(Math.PI*s)*.16, (s-.2)*.7, .12*s*s), [50,94,52]);
+  });
+}
+grid(300, 110, (i, q) => {                 // ورق التغليف
+  const a = i*TAU, wave = Math.abs((i*11 % 1)*2 - 1);
+  const r = .2 + 1.4*q**.85 + .07*q*Math.sin(a*22);
+  let col = mix([132,62,84], [226,156,170], .25+.5*q+.25*wave);
+  col = mix(col, [255,224,230], smooth(.965,1,q));
+  add([r*Math.sin(a), -1.75+1.95*q+.34*q**6*wave, r*Math.cos(a)], col);
+});
+grid(160, 40, (i, q) => {                  // الذيل السفلي
+  const a = i*TAU, r = .2+.55*q+.05*q*Math.sin(a*14);
+  add([r*Math.sin(a), -1.75-.7*q, r*Math.cos(a)], mix([150,76,96], [222,150,166], .5+.5*Math.sin(a*14)));
+});
+for (const front of [1,-1]) for (const side of [-1,1]) {    // الشريطة
+  grid(120, 12, (i, j) => {
+    const t = i*TAU, w = j*2-1;
+    add([side*.3*(1-Math.cos(t)), -1.75+.17*Math.sin(t)+w*.07, front*(.3+.03*Math.sin(t))], [225,215,200]);
+    add([side*(.06+.36*i)+w*.08, -1.8-.72*i, front*(.34+.18*i)], mix([240,232,218], [182,166,150], i*.6));
+  });
+}
+
+const N = P.length/6;
+const delay = new Float32Array(N), sc = new Float32Array(N*3);
+for (let i = 0; i < N; i++) {
+  delay[i] = clamp((P[i*6+1]+2.5)/4.6)*2.6 + rand()*.6;
+  sc.set([(rand()-.5)*4-2.5, (rand()-.5)*2-.6, (rand()-.5)*4], i*3);
+}
+
+const zbuf = new Float32Array(W*H), pix = new Uint8ClampedArray(W*H*4);
+function render(t) {
+  zbuf.fill(-99); pix.fill(0);
+  for (let i = 3; i < pix.length; i += 4) pix[i] = 255;
+  const yaw = t*.35, cy = Math.cos(yaw), sy = Math.sin(yaw), ct = Math.cos(.38), st = Math.sin(.38);
+  const close = smooth(6,8,t)*(1-smooth(11,13,t)), scale = W/3.9*(1+.45*close);
+  const size = close > .4 ? 3 : 2;
+  function plot(x, y, z, r, g, b) {
+    const x1 = x*cy + z*sy, z1 = -x*sy + z*cy;
+    const y2 = y*ct - z1*st, z2 = y*st + z1*ct, per = 7/(7-z2);
+    const px = (W/2 + x1*per*scale)|0, py = (H*.46 - (y2+.1-.45*close)*per*scale)|0;
+    if (px < 0 || px > W-size || py < 0 || py > H-size) return;
+    const light = Math.max(.4, Math.min(1.12, .76+.17*z2));
+    for (let a = 0; a < size; a++) for (let b2 = 0; b2 < size; b2++) {
+      const n = (py+b2)*W + px+a;
+      if (z2 > zbuf[n]) { zbuf[n] = z2; pix[n*4] = r*light; pix[n*4+1] = g*light; pix[n*4+2] = b*light; }
+    }
+  }
+  for (let i = 0; i < N; i++) {
+    const k = t-delay[i] >= 1.4 ? 1 : smooth(0, 1.4, t-delay[i]);
+    if (k < .02) continue;
+    const o = i*6, m = 1-k;
+    plot(P[o]+sc[i*3]*m, P[o+1]+sc[i*3+1]*m, P[o+2]+sc[i*3+2]*m, P[o+3], P[o+4], P[o+5]);
+  }
+  const flap = .25 + Math.abs(Math.sin(t*7));          // الفراشة
+  const c = [Math.sin(t*.55)*1.7, 1.25+.35*Math.sin(t*1.3), 1+Math.cos(t*.55)*.6];
+  for (const side of [-1,1]) grid(26, 34, (s, u) => {
+    const ang = -1 + u*2.2, r = s*(.30+.22*Math.abs(Math.cos(ang*1.7)));
+    let col = mix([20,60,190], [80,190,255], s);
+    col = mix(col, [8,10,30], smooth(.82,.95,s));
+    plot(c[0]+side*r*Math.cos(ang)*Math.cos(flap), c[1]+r*Math.sin(ang), c[2]+r*Math.cos(ang)*Math.sin(flap), ...col);
+  });
+  return pix;
+}
+
+if (typeof document !== "undefined") {
+  const ctx = document.getElementById("art").getContext("2d");
+  const snd = document.getElementById("snd"), btn = document.getElementById("start");
+  const code = document.getElementById("code");
+  const lines = document.getElementById("main").textContent.split("\n")
+    .map(l => l.split("//")[0].trimEnd()).filter(l => l && !/[\u0600-\u06FF]/.test(l));
+  let t0;
+  function loop(now) {
+    const t = (now - t0)/1000;
+    ctx.putImageData(new ImageData(render(t), W, H), 0, 0);
+    const total = Math.floor(t*5)+10, out = [];
+    for (let i = total-10; i < total; i++) out.push(lines[i % lines.length].slice(0, 62));
+    code.textContent = "lily_bouquet.js\n\n" + out.join("\n") + "|";
+    requestAnimationFrame(loop);
+  }
+  btn.onclick = () => {
+    btn.remove();
+    snd.play().catch(() => {});
+    t0 = performance.now();
+    requestAnimationFrame(loop);
+  };
+}
+</script>
+</body>
+</html>
